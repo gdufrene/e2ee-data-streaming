@@ -1,9 +1,15 @@
 package fr.gdufrene.talks;
 
+import java.util.HexFormat;
+
+import javax.crypto.Cipher;
+import javax.crypto.spec.SecretKeySpec;
+
 import org.apache.kafka.clients.admin.NewTopic;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 import org.springframework.context.annotation.Bean;
@@ -25,13 +31,23 @@ public class EventApplication {
 	Logger log = LoggerFactory.getLogger(EventApplication.class);
 	
 	@Autowired 
-	KafkaTemplate<String, String> kafkaTemplate;
+	KafkaTemplate<String, byte[]> kafkaTemplate;
+
+	@Value("#{T(java.util.Base64).getDecoder().decode(\"${secret.key}\")}")
+	byte[] secretKey;
 
 	@Scheduled(fixedDelayString = "20s")
 	void sendHello() throws Exception {
 		String message = "\ud83c\uddf3\ud83c\uddf4 Hello JavaZone 2025 !! ".repeat(4);
+		  
+		Cipher cipher = Cipher.getInstance("AES");
+		SecretKeySpec key = new SecretKeySpec(secretKey, "AES");
+		cipher.init(Cipher.ENCRYPT_MODE, key);
+		byte[] data = cipher.doFinal(message.getBytes());
 		
-		kafkaTemplate.send(EdaConfig.TOPIC_NAME, message)
+		log.debug( "Data size({}) sent [{}]", message.getBytes().length, HexFormat.of().formatHex(data) );
+		
+		kafkaTemplate.send(EdaConfig.TOPIC_NAME, data)
 			.thenAccept( result -> {
 				var meta = result.getRecordMetadata();
 				log.info("\ud83d\udce3 event sent to topic({}) on partition({}) at offset({})", 
@@ -40,7 +56,12 @@ public class EventApplication {
 	}
 	
 	@KafkaListener(id = "my-consumer", topics = EdaConfig.TOPIC_NAME)
-	void listen(String message) throws Exception {
+	void listen(byte[] data) throws Exception {
+		
+		Cipher cipher = Cipher.getInstance("AES");
+		SecretKeySpec key = new SecretKeySpec(secretKey, "AES");
+		cipher.init(Cipher.DECRYPT_MODE, key);
+		String message = new String( cipher.doFinal(data) );
 		
 		log.info("\u2709\uFE0F received message '{}'", message);
 	}
