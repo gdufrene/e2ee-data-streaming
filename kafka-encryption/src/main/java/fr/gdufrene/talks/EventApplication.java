@@ -1,0 +1,60 @@
+package fr.gdufrene.talks;
+
+import org.apache.kafka.clients.admin.NewTopic;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.SpringApplication;
+import org.springframework.boot.autoconfigure.SpringBootApplication;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.kafka.annotation.KafkaListener;
+import org.springframework.kafka.config.TopicBuilder;
+import org.springframework.kafka.core.KafkaTemplate;
+import org.springframework.scheduling.annotation.EnableScheduling;
+import org.springframework.scheduling.annotation.Scheduled;
+
+@SpringBootApplication
+@EnableScheduling
+public class EventApplication {
+	
+	public static void main(String[] args) {
+		SpringApplication.run(EventApplication.class, args);
+	}
+	
+	Logger log = LoggerFactory.getLogger(EventApplication.class);
+	
+	@Autowired 
+	KafkaTemplate<String, String> kafkaTemplate;
+
+	@Scheduled(fixedDelayString = "20s")
+	void sendHello() throws Exception {
+		String message = "\ud83c\uddf3\ud83c\uddf4 Hello JavaZone 2025 !! ".repeat(4);
+		
+		kafkaTemplate.send(EdaConfig.TOPIC_NAME, message)
+			.thenAccept( result -> {
+				var meta = result.getRecordMetadata();
+				log.info("\ud83d\udce3 event sent to topic({}) on partition({}) at offset({})", 
+						meta.topic(), meta.partition(), meta.offset());
+			});
+	}
+	
+	@KafkaListener(id = "my-consumer", topics = EdaConfig.TOPIC_NAME)
+	void listen(String message) throws Exception {
+		
+		log.info("\u2709\uFE0F received message '{}'", message);
+	}
+
+}
+
+@Configuration
+class EdaConfig {
+	public static final String TOPIC_NAME = "my-topic";
+	
+	@Bean
+	public NewTopic topic() {
+		return TopicBuilder.name(TOPIC_NAME)
+				.partitions(3).replicas(1).build();
+	}
+
+}

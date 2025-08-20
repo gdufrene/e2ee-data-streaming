@@ -1,0 +1,16 @@
+
+spring.kafka.bootstrap-servers: localhost:19092
+#spring.kafka.producer.value-serializer: org.apache.kafka.common.serialization.ByteArraySerializer
+spring.kafka.consumer.auto-offset-reset: earliest
+#spring.kafka.consumer.value-deserializer: org.apache.kafka.common.serialization.ByteArrayDeserializer
+
+logging.level:
+  fr.gdufrene.talks: DEBUG
+  org.apache.kafka.clients.admin.AdminClientConfig: WARN
+  org.apache.kafka.clients.producer.ProducerConfig: WARN
+  org.apache.kafka.clients.producer.internals: WARN
+  org.apache.kafka.clients.consumer.ConsumerConfig: WARN
+  org.apache.kafka.clients.consumer.internals: WARN
+
+logging.pattern.console: "%clr(%d{HH:mm:ss.SSS}){faint} |%clr(%-5p){}|%clr(%-36.36logger{35}){cyan}| %m%n"
+spring.output.ansi.enabled: ALWAYS
