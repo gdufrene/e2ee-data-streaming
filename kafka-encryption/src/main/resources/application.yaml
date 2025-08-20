@@ -1,8 +1,14 @@
 
 spring.kafka.bootstrap-servers: localhost:19092
-spring.kafka.producer.value-serializer: org.apache.kafka.common.serialization.ByteArraySerializer
-spring.kafka.consumer.auto-offset-reset: earliest
-spring.kafka.consumer.value-deserializer: org.apache.kafka.common.serialization.ByteArrayDeserializer
+spring.kafka.producer:
+  compression-type: "none"
+  value-serializer: fr.gdufrene.talks.SecuredObjectSerializer
+  properties:
+    "secret.key": ${secret.key}
+spring.kafka.consumer:
+  auto-offset-reset: earliest
+  properties:
+    "secret.key": ${secret.key}
 
 logging.level:
   fr.gdufrene.talks: DEBUG

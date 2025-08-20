@@ -1,32 +1,24 @@
 package fr.gdufrene.talks;
 
-import java.security.SecureRandom;
-import java.util.HexFormat;
-import java.util.Random;
-
-import javax.crypto.Cipher;
-import javax.crypto.spec.IvParameterSpec;
-import javax.crypto.spec.SecretKeySpec;
-
 import org.apache.kafka.clients.admin.NewTopic;
-import org.apache.kafka.clients.producer.ProducerRecord;
+import org.apache.kafka.common.serialization.StringDeserializer;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
+import org.springframework.boot.autoconfigure.kafka.KafkaProperties;
+import org.springframework.boot.ssl.SslBundles;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.kafka.annotation.KafkaListener;
+import org.springframework.kafka.config.ConcurrentKafkaListenerContainerFactory;
 import org.springframework.kafka.config.TopicBuilder;
+import org.springframework.kafka.core.ConsumerFactory;
+import org.springframework.kafka.core.DefaultKafkaConsumerFactory;
 import org.springframework.kafka.core.KafkaTemplate;
-import org.springframework.messaging.handler.annotation.Header;
-import org.springframework.messaging.handler.annotation.Payload;
 import org.springframework.scheduling.annotation.EnableScheduling;
 import org.springframework.scheduling.annotation.Scheduled;
-
-import com.fasterxml.jackson.databind.ObjectMapper;
 
 @SpringBootApplication
 @EnableScheduling
@@ -39,35 +31,13 @@ public class EventApplication {
 	Logger log = LoggerFactory.getLogger(EventApplication.class);
 
 	@Autowired 
-	KafkaTemplate<String, byte[]> kafkaTemplate;
-	
-	@Autowired 
-	ObjectMapper mapper;
-
-	@Value("#{T(java.util.Base64).getDecoder().decode(\"${secret.key}\")}")
-	byte[] secretKey;
-	
-	Random rnd = new SecureRandom();
+	KafkaTemplate<String, UserData> kafkaTemplate;
 
 	@Scheduled(fixedDelayString = "20s")
 	void sendRandomUser() throws Exception {
 		UserData user = UserData.random();
-		String message = mapper.writeValueAsString(user);
-		
-		byte[] iv = new byte[16];
-		rnd.nextBytes(iv);
-		IvParameterSpec ivSpec = new IvParameterSpec(iv);
-		Cipher cipher = Cipher.getInstance("AES/CBC/PKCS5Padding");
-		SecretKeySpec key = new SecretKeySpec(secretKey, "AES");
-		cipher.init(Cipher.ENCRYPT_MODE, key, ivSpec);
-		byte[] data = cipher.doFinal(message.getBytes());
 
-		log.debug( "Data size({}) sent [{}]", message.getBytes().length, HexFormat.of().formatHex(data) );
-
-		ProducerRecord<String, byte[]> producerRecord = new ProducerRecord<String, byte[]>(EdaConfig.TOPIC_NAME, data);
-		producerRecord.headers().add("iv", iv);
-
-		kafkaTemplate.send(producerRecord)
+		kafkaTemplate.send(EdaConfig.TOPIC_NAME, user)
 			.thenAccept( result -> {
 				var meta = result.getRecordMetadata();
 				log.info("\ud83d\udce3 user sent to topic({}) on partition({}) at offset({})", 
@@ -76,14 +46,7 @@ public class EventApplication {
 	}
 
 	@KafkaListener(id = "my-consumer", topics = EdaConfig.TOPIC_NAME)
-	void listen(@Payload byte[] data, @Header("iv") byte[] iv) throws Exception {
-
-		IvParameterSpec ivSpec = new IvParameterSpec(iv);
-		Cipher cipher = Cipher.getInstance("AES/CBC/PKCS5Padding");
-		SecretKeySpec key = new SecretKeySpec(secretKey, "AES");
-		cipher.init(Cipher.DECRYPT_MODE, key, ivSpec);
-		String message = new String( cipher.doFinal(data) );
-		UserData user = mapper.readValue(message, UserData.class);
+	void listen(UserData user) throws Exception {
 
 		log.info("\u2709\uFE0F received user '{}'", user);
 	}
@@ -92,7 +55,7 @@ public class EventApplication {
 
 @Configuration
 class EdaConfig {
-	public static final String TOPIC_NAME = "my-users";
+	public static final String TOPIC_NAME = "my-users-compacted";
 	
 	@Bean
 	public NewTopic topic() {
@@ -100,4 +63,18 @@ class EdaConfig {
 				.partitions(3).replicas(1).build();
 	}
 
+    @Bean
+    public ConsumerFactory<String, UserData> consumerFactory(KafkaProperties kafkaProperties, SslBundles sslBubles) {
+    	StringDeserializer keyDeserializer = new StringDeserializer();
+    	SecuredObjectDeserializer<UserData> valueDeserializer = new SecuredObjectDeserializer<UserData>(UserData.class);
+		return new DefaultKafkaConsumerFactory<String, UserData>(kafkaProperties.buildConsumerProperties(sslBubles),
+				keyDeserializer, valueDeserializer);
+    }
+
+    @Bean
+    public ConcurrentKafkaListenerContainerFactory<String, UserData> kafkaListenerContainerFactory(ConsumerFactory<String, UserData> consumer) {
+        ConcurrentKafkaListenerContainerFactory<String, UserData> factory = new ConcurrentKafkaListenerContainerFactory<>();
+        factory.setConsumerFactory(consumer);
+        return factory;
+    }
 }
