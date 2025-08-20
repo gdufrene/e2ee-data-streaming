@@ -1,5 +1,7 @@
 package fr.gdufrene.talks;
 
+import java.security.NoSuchAlgorithmException;
+
 import org.apache.kafka.clients.admin.NewTopic;
 import org.apache.kafka.common.serialization.StringDeserializer;
 import org.slf4j.Logger;
@@ -33,7 +35,7 @@ public class EventApplication {
 	@Autowired 
 	KafkaTemplate<String, UserData> kafkaTemplate;
 
-	@Scheduled(fixedDelayString = "20s")
+	@Scheduled(fixedDelayString = "2s")
 	void sendRandomUser() throws Exception {
 		UserData user = UserData.random();
 
@@ -55,7 +57,7 @@ public class EventApplication {
 
 @Configuration
 class EdaConfig {
-	public static final String TOPIC_NAME = "my-users-compacted";
+	public static final String TOPIC_NAME = "my-users-vault";
 	
 	@Bean
 	public NewTopic topic() {
@@ -64,9 +66,11 @@ class EdaConfig {
 	}
 
     @Bean
-    public ConsumerFactory<String, UserData> consumerFactory(KafkaProperties kafkaProperties, SslBundles sslBubles) {
+    public ConsumerFactory<String, UserData> consumerFactory(KafkaProperties kafkaProperties, SslBundles sslBubles) 
+    	throws NoSuchAlgorithmException
+    {
     	StringDeserializer keyDeserializer = new StringDeserializer();
-    	SecuredObjectDeserializer<UserData> valueDeserializer = new SecuredObjectDeserializer<UserData>(UserData.class);
+    	SecuredObjectDeserializer<UserData> valueDeserializer = new SecuredObjectDeserializer<>(UserData.class);
 		return new DefaultKafkaConsumerFactory<String, UserData>(kafkaProperties.buildConsumerProperties(sslBubles),
 				keyDeserializer, valueDeserializer);
     }
