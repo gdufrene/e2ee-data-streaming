@@ -1,0 +1,23 @@
+version: '2'
+
+services:
+  pulsar:
+    image: apachepulsar/pulsar:4.0.6
+    command: bin/pulsar standalone
+    ports:
+      - '6650:6650'
+      - '8080:8080'
+#    volumes:
+#      - pulsar-conf-1:/pulsar/conf
+#      - pulsar-data-1:/pulsar/data
+  pulsar-manager:
+    image: apachepulsar/pulsar-manager:v0.4.0
+    ports:
+      - '8080:9527'
+      - '7750:7750'
+    environment:
+      SPRING_CONFIGURATION_FILE: '/pulsar-manager/pulsar-manager/application.properties'
+
+volumes:
+  pulsar-data-1: {}
+  pulsar-conf-1: {}
